@@ -1,0 +1,148 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  founder
+  freelancer
+  admin
+}
+
+enum UserMode {
+  guided
+  power
+}
+
+enum PlanTier {
+  free
+  starter
+  growth
+  enterprise
+}
+
+model User {
+  id               String      @id @default(uuid())
+  clerkId          String      @unique
+  email            String      @unique
+  name             String
+  role             UserRole    @default(founder)
+  mode             UserMode    @default(guided)
+  plan             PlanTier    @default(free)
+  stripeCustomerId String?
+  freelancerProfile Json?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  deletedAt        DateTime?
+
+  workspaces       Workspace[]
+  reviews          Review[]
+
+  @@map("users")
+}
+
+model Workspace {
+  id                 String    @id @default(uuid())
+  ownerId            String
+  name               String
+  category           String
+  plan               PlanTier  @default(free)
+  settings           Json      @default("{}")
+  monthlyAiBudget    Decimal   @default(0)
+  monthlyBountySpend Decimal   @default(0)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  deletedAt          DateTime?
+
+  owner              User      @relation(fields: [ownerId], references: [id])
+  bounties           Bounty[]
+
+  @@map("workspaces")
+}
+
+enum BountyTrack {
+  ai
+  human
+}
+
+enum BountyCategory {
+  marketing
+  engineering
+  design
+  ops
+  finance
+  sales
+}
+
+enum BountyStatus {
+  draft
+  published
+  in_progress
+  submitted
+  in_review
+  approved
+  rejected
+  completed
+  disputed
+}
+
+model Bounty {
+  id              String         @id @default(uuid())
+  workspaceId     String
+  title           String
+  description     String
+  track           BountyTrack
+  category        BountyCategory
+  budget          Decimal?
+  deadline        DateTime
+  successCriteria Json           @default("[]")
+  status          BountyStatus   @default(draft)
+  assignedTo      String?
+  assignedType    String?
+  revisionCount   Int            @default(0)
+  escrowId        String?
+  rating          Int?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  deletedAt       DateTime?
+
+  workspace       Workspace      @relation(fields: [workspaceId], references: [id])
+  deliverables    Deliverable[]
+  reviews         Review[]
+
+  @@index([workspaceId, status])
+  @@index([track, category, status])
+  @@map("bounties")
+}
+
+model Deliverable {
+  id          String   @id @default(uuid())
+  bountyId    String
+  type        String
+  content     String
+  fileUrl     String?
+  submittedAt DateTime @default(now())
+
+  bounty      Bounty   @relation(fields: [bountyId], references: [id])
+
+  @@map("deliverables")
+}
+
+model Review {
+  id         String   @id @default(uuid())
+  bountyId   String?
+  reviewerId String
+  rating     Int?
+  feedback   String?
+  decision   String?
+  createdAt  DateTime @default(now())
+
+  bounty     Bounty?  @relation(fields: [bountyId], references: [id])
+  reviewer   User     @relation(fields: [reviewerId], references: [id])
+
+  @@map("reviews")
+}
