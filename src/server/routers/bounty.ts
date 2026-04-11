@@ -59,6 +59,35 @@ export const bountyRouter = router({
         });
       }
 
+      // For AI track, try to auto-assign a matching deployed agent
+      if (bounty.track === "ai") {
+        // Map bounty category to agent category
+        const agentCategory = bounty.category === "ops" ? "operations" : bounty.category;
+
+        const matchingInstance = await ctx.prisma.agentInstance.findFirst({
+          where: {
+            workspaceId: bounty.workspaceId,
+            status: "active",
+            agent: {
+              category: agentCategory as any,
+              isPublished: true,
+            },
+          },
+          include: { agent: true },
+        });
+
+        if (matchingInstance) {
+          return ctx.prisma.bounty.update({
+            where: { id: input.id },
+            data: {
+              status: "in_progress",
+              assignedTo: matchingInstance.agentId,
+              assignedType: "agent",
+            },
+          });
+        }
+      }
+
       return ctx.prisma.bounty.update({
         where: { id: input.id },
         data: { status: "published" },

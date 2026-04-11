@@ -20,9 +20,53 @@ export async function cleanDatabase() {
     prisma.review.deleteMany(),
     prisma.deliverable.deleteMany(),
     prisma.bounty.deleteMany(),
+    prisma.agentInstance.deleteMany(),
+    prisma.agent.deleteMany(),
     prisma.workspace.deleteMany(),
     prisma.user.deleteMany(),
   ]);
+}
+
+/**
+ * Seed the 4 pre-built AI agents into the database.
+ */
+export async function seedAgents() {
+  const agents = [
+    {
+      name: "Content Writer",
+      description: "Blog posts, social media content, email campaigns, ad copy.",
+      category: "marketing" as const,
+      provider: "openai" as const,
+      modelConfig: { model: "gpt-4o", temperature: 0.7 },
+      capabilities: ["blog_post", "social_media", "email_campaign", "ad_copy"],
+    },
+    {
+      name: "Code Assistant",
+      description: "Code generation, bug analysis, documentation, test writing.",
+      category: "engineering" as const,
+      provider: "anthropic" as const,
+      modelConfig: { model: "claude-sonnet-4-20250514", temperature: 0.3 },
+      capabilities: ["code_generation", "bug_analysis", "documentation", "test_writing"],
+    },
+    {
+      name: "Research Analyst",
+      description: "Market research, competitor analysis, data compilation, reports.",
+      category: "operations" as const,
+      provider: "openai" as const,
+      modelConfig: { model: "gpt-4o", temperature: 0.5 },
+      capabilities: ["market_research", "competitor_analysis", "report_generation"],
+    },
+    {
+      name: "Data Processor",
+      description: "Spreadsheet processing, data entry, data transformation.",
+      category: "operations" as const,
+      provider: "openai" as const,
+      modelConfig: { model: "gpt-4o", temperature: 0.2 },
+      capabilities: ["data_entry", "spreadsheet_processing", "data_transformation"],
+    },
+  ];
+
+  return Promise.all(agents.map((a) => prisma.agent.create({ data: a })));
 }
 
 /**

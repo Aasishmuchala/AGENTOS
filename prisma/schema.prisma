@@ -60,8 +60,63 @@ model Workspace {
 
   owner              User      @relation(fields: [ownerId], references: [id])
   bounties           Bounty[]
+  agentInstances     AgentInstance[]
 
   @@map("workspaces")
+}
+
+enum AgentCategory {
+  marketing
+  engineering
+  design
+  operations
+  finance
+  sales
+}
+
+enum AgentProvider {
+  openai
+  anthropic
+}
+
+model Agent {
+  id            String        @id @default(uuid())
+  name          String
+  description   String        @default("")
+  category      AgentCategory
+  capabilities  Json          @default("[]")
+  provider      AgentProvider
+  modelConfig   Json          @default("{}")
+  avgRating     Float         @default(0)
+  totalTasks    Int           @default(0)
+  isPublished   Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+
+  instances     AgentInstance[]
+
+  @@map("agents")
+}
+
+enum AgentInstanceStatus {
+  active
+  idle
+  removed
+}
+
+model AgentInstance {
+  id              String              @id @default(uuid())
+  workspaceId     String
+  agentId         String
+  configOverrides Json                @default("{}")
+  status          AgentInstanceStatus @default(active)
+  createdAt       DateTime            @default(now())
+
+  workspace       Workspace           @relation(fields: [workspaceId], references: [id])
+  agent           Agent               @relation(fields: [agentId], references: [id])
+
+  @@unique([workspaceId, agentId])
+  @@index([workspaceId, status])
+  @@map("agent_instances")
 }
 
 enum BountyTrack {

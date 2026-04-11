@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterAll } from "vitest";
-import { createTestCaller, createTestUser, createBountyAtStatus, cleanDatabase } from "../helpers";
+import { createTestCaller, createTestUser, createBountyAtStatus, seedAgents, cleanDatabase } from "../helpers";
 import { prisma } from "@/lib/prisma";
 
 describe("bounty", () => {
@@ -431,6 +431,83 @@ describe("bounty", () => {
           reason: "Should not work",
         })
       ).rejects.toThrow("Cannot dispute");
+    });
+  });
+
+  describe("publish (auto-assign)", () => {
+    it("auto-assigns a matching deployed agent and moves to in_progress for AI track", async () => {
+      const caller = createTestCaller(userId);
+
+      // Seed agents and deploy a marketing agent
+      const agents = await seedAgents();
+      const contentWriter = agents.find((a) => a.name === "Content Writer")!;
+      await caller.agent.deploy({ workspaceId, agentId: contentWriter.id });
+
+      // Create and publish an AI marketing bounty
+      const bounty = await caller.bounty.create({
+        workspaceId,
+        title: "Write social posts",
+        description: "Create 5 social media posts.",
+        track: "ai",
+        category: "marketing",
+        deadline: new Date("2026-06-01").toISOString(),
+        successCriteria: ["5 posts"],
+      });
+
+      const published = await caller.bounty.publish({ id: bounty.id });
+
+      expect(published.status).toBe("in_progress");
+      expect(published.assignedTo).toBe(contentWriter.id);
+      expect(published.assignedType).toBe("agent");
+    });
+
+    it("stays published when no matching agent is deployed (AI track)", async () => {
+      const caller = createTestCaller(userId);
+
+      // Seed agents but deploy an engineering agent, not marketing
+      const agents = await seedAgents();
+      const codeAssistant = agents.find((a) => a.name === "Code Assistant")!;
+      await caller.agent.deploy({ workspaceId, agentId: codeAssistant.id });
+
+      const bounty = await caller.bounty.create({
+        workspaceId,
+        title: "Write blog post",
+        description: "Blog about AI.",
+        track: "ai",
+        category: "marketing",
+        deadline: new Date("2026-06-01").toISOString(),
+        successCriteria: ["1000 words"],
+      });
+
+      const published = await caller.bounty.publish({ id: bounty.id });
+
+      // No matching marketing agent deployed — stays published
+      expect(published.status).toBe("published");
+      expect(published.assignedTo).toBeNull();
+    });
+
+    it("does not auto-assign for human track bounties", async () => {
+      const caller = createTestCaller(userId);
+
+      await seedAgents();
+      const agents = await caller.agent.list({});
+      await caller.agent.deploy({ workspaceId, agentId: agents[0].id });
+
+      const bounty = await caller.bounty.create({
+        workspaceId,
+        title: "Design a logo",
+        description: "Brand logo needed.",
+        track: "human",
+        category: "design",
+        budget: 300,
+        deadline: new Date("2026-06-01").toISOString(),
+        successCriteria: ["3 options"],
+      });
+
+      const published = await caller.bounty.publish({ id: bounty.id });
+
+      expect(published.status).toBe("published");
+      expect(published.assignedTo).toBeNull();
     });
   });
 });
