@@ -284,4 +284,106 @@ export const bountyRouter = router({
         data: { status: "disputed" },
       });
     }),
+
+  listAvailable: protectedProcedure
+    .input(
+      z.object({
+        category: z.enum(["marketing", "engineering", "design", "ops", "finance", "sales"]).optional(),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      return ctx.prisma.bounty.findMany({
+        where: {
+          track: "human",
+          status: "published",
+          deletedAt: null,
+          ...(input.category && { category: input.category }),
+        },
+        orderBy: { createdAt: "desc" },
+      });
+    }),
+
+  claim: protectedProcedure
+    .input(
+      z.object({
+        bountyId: z.string().uuid(),
+        proposal: z.string().min(1),
+        estimatedDays: z.number().int().positive(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const bounty = await ctx.prisma.bounty.findFirst({
+        where: { id: input.bountyId, deletedAt: null },
+      });
+
+      if (!bounty) {
+        throw new TRPCError({ code: "NOT_FOUND" });
+      }
+
+      if (bounty.track !== "human") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Only human-track bounties can be claimed by freelancers.",
+        });
+      }
+
+      if (bounty.status !== "published") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "This bounty is not available for claiming.",
+        });
+      }
+
+      const existing = await ctx.prisma.claim.findUnique({
+        where: {
+          bountyId_freelancerId: {
+            bountyId: input.bountyId,
+            freelancerId: ctx.userId,
+          },
+        },
+      });
+
+      if (existing) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "You have already claimed this bounty.",
+        });
+      }
+
+      return ctx.prisma.claim.create({
+        data: {
+          bountyId: input.bountyId,
+          freelancerId: ctx.userId,
+          proposal: input.proposal,
+          estimatedDays: input.estimatedDays,
+        },
+      });
+    }),
+
+  acceptClaim: protectedProcedure
+    .input(z.object({ claimId: z.string().uuid() }))
+    .mutation(async ({ ctx, input }) => {
+      const claim = await ctx.prisma.claim.findUnique({
+        where: { id: input.claimId },
+        include: { bounty: { include: { workspace: true } } },
+      });
+
+      if (!claim || claim.bounty.workspace.ownerId !== ctx.userId) {
+        throw new TRPCError({ code: "NOT_FOUND" });
+      }
+
+      await ctx.prisma.claim.update({
+        where: { id: input.claimId },
+        data: { status: "accepted" },
+      });
+
+      return ctx.prisma.bounty.update({
+        where: { id: claim.bountyId },
+        data: {
+          status: "in_progress",
+          assignedTo: claim.freelancerId,
+          assignedType: "freelancer",
+        },
+      });
+    }),
 });

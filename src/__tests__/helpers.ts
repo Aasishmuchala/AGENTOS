@@ -18,6 +18,7 @@ export function createTestCaller(userId?: string) {
 export async function cleanDatabase() {
   await prisma.$transaction([
     prisma.review.deleteMany(),
+    prisma.claim.deleteMany(),
     prisma.deliverable.deleteMany(),
     prisma.bounty.deleteMany(),
     prisma.agentInstance.deleteMany(),

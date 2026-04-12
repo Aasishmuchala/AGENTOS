@@ -41,6 +41,7 @@ model User {
 
   workspaces       Workspace[]
   reviews          Review[]
+  claims           Claim[]
 
   @@map("users")
 }
@@ -168,10 +169,33 @@ model Bounty {
   workspace       Workspace      @relation(fields: [workspaceId], references: [id])
   deliverables    Deliverable[]
   reviews         Review[]
+  claims          Claim[]
 
   @@index([workspaceId, status])
   @@index([track, category, status])
   @@map("bounties")
+}
+
+enum ClaimStatus {
+  pending
+  accepted
+  rejected
+}
+
+model Claim {
+  id            String      @id @default(uuid())
+  bountyId      String
+  freelancerId  String
+  proposal      String
+  estimatedDays Int
+  status        ClaimStatus @default(pending)
+  createdAt     DateTime    @default(now())
+
+  bounty        Bounty      @relation(fields: [bountyId], references: [id])
+  freelancer    User        @relation(fields: [freelancerId], references: [id])
+
+  @@unique([bountyId, freelancerId])
+  @@map("claims")
 }
 
 model Deliverable {
