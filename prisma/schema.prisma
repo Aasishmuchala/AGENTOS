@@ -42,6 +42,7 @@ model User {
   workspaces       Workspace[]
   reviews          Review[]
   claims           Claim[]
+  payments         Payment[]
 
   @@map("users")
 }
@@ -224,4 +225,38 @@ model Review {
   reviewer   User     @relation(fields: [reviewerId], references: [id])
 
   @@map("reviews")
+}
+
+enum PaymentType {
+  subscription
+  escrow
+  payout
+  overage
+  ai_usage
+}
+
+enum PaymentStatus {
+  pending
+  captured
+  refunded
+  failed
+}
+
+model Payment {
+  id                    String        @id @default(uuid())
+  bountyId              String?
+  userId                String
+  type                  PaymentType
+  amount                Decimal
+  status                PaymentStatus @default(pending)
+  stripePaymentIntentId String?
+  stripeSubscriptionId  String?
+  paidTo                String?
+  createdAt             DateTime      @default(now())
+
+  user                  User          @relation(fields: [userId], references: [id])
+
+  @@index([userId, type, createdAt])
+  @@index([bountyId, status])
+  @@map("payments")
 }

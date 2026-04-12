@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure } from "@/server/trpc";
+import { PLAN_LIMITS } from "./payment";
 
 export const bountyRouter = router({
   create: protectedProcedure
@@ -57,6 +58,27 @@ export const bountyRouter = router({
           code: "BAD_REQUEST",
           message: `Cannot publish a bounty in "${bounty.status}" status. Only draft bounties can be published.`,
         });
+      }
+
+      // For AI track, check plan limits before proceeding
+      if (bounty.track === "ai") {
+        const plan = bounty.workspace.plan;
+        const limit = PLAN_LIMITS[plan] ?? PLAN_LIMITS.free;
+
+        const aiTasksUsed = await ctx.prisma.payment.count({
+          where: {
+            userId: ctx.userId,
+            type: "ai_usage",
+            status: "captured",
+          },
+        });
+
+        if (aiTasksUsed >= limit) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: `AI task limit reached (${aiTasksUsed}/${limit}). Upgrade your plan or wait for the next billing cycle.`,
+          });
+        }
       }
 
       // For AI track, try to auto-assign a matching deployed agent
