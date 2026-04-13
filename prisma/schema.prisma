@@ -64,8 +64,32 @@ model Workspace {
   bounties           Bounty[]
   agentInstances     AgentInstance[]
   knowledgeItems     KnowledgeItem[]
+  goals              Goal[]
 
   @@map("workspaces")
+}
+
+enum GoalStatus {
+  draft       // just created, not yet decomposed
+  decomposed  // LLM has produced proposedBounties
+  launched    // bounties created from proposals
+  completed   // all child bounties completed
+}
+
+model Goal {
+  id                String     @id @default(uuid())
+  workspaceId       String
+  description       String
+  status            GoalStatus @default(draft)
+  proposedBounties  Json       @default("[]")
+  bountyIds         String[]   @default([])
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  workspace         Workspace  @relation(fields: [workspaceId], references: [id])
+
+  @@index([workspaceId, status])
+  @@map("goals")
 }
 
 enum KnowledgeItemType {

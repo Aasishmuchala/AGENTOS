@@ -2,13 +2,22 @@ import { randomUUID } from "crypto";
 import { appRouter } from "@/server/routers";
 import { createContext } from "@/server/trpc";
 import { prisma } from "@/lib/prisma";
+import type { LLMProvider } from "@/server/services/agentExecutor";
 
 /**
  * Create a tRPC caller for testing.
  * Pass userId to simulate an authenticated user.
+ * Pass llm to inject a mocked LLMProvider (used by goal.decompose, etc.).
  */
-export function createTestCaller(userId?: string) {
-  const ctx = createContext({ prisma, userId: userId ?? null });
+export function createTestCaller(
+  userId?: string,
+  overrides?: { llm?: LLMProvider }
+) {
+  const ctx = createContext({
+    prisma,
+    userId: userId ?? null,
+    llm: overrides?.llm,
+  });
   return appRouter.createCaller(ctx);
 }
 
@@ -21,6 +30,7 @@ export async function cleanDatabase() {
     prisma.review.deleteMany(),
     prisma.claim.deleteMany(),
     prisma.knowledgeItem.deleteMany(),
+    prisma.goal.deleteMany(),
     prisma.deliverable.deleteMany(),
     prisma.bounty.deleteMany(),
     prisma.agentInstance.deleteMany(),

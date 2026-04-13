@@ -1,10 +1,12 @@
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import { prisma } from "@/lib/prisma";
+import type { LLMProvider } from "./services/agentExecutor";
 
 export type Context = {
   prisma: typeof prisma;
   userId: string | null;
+  llm?: LLMProvider;
 };
 
 export function createContext(overrides?: Partial<Context>): Context {
