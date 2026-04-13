@@ -2,6 +2,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure } from "@/server/trpc";
 import { PLAN_LIMITS } from "./payment";
+import { executeBountyWithAgent } from "@/server/services/agentExecutor";
 
 export const bountyRouter = router({
   create: protectedProcedure
@@ -99,7 +100,7 @@ export const bountyRouter = router({
         });
 
         if (matchingInstance) {
-          return ctx.prisma.bounty.update({
+          const assigned = await ctx.prisma.bounty.update({
             where: { id: input.id },
             data: {
               status: "in_progress",
@@ -107,6 +108,24 @@ export const bountyRouter = router({
               assignedType: "agent",
             },
           });
+
+          // Auto-execute the agent deployment workflow when an LLM is wired
+          // into the Context. Tests without an injected LLM (e.g. assignment
+          // unit tests) skip this path and receive the in_progress bounty.
+          //
+          // Synchronous for MVP — prod should move this to a queue so a slow
+          // LLM doesn't hold the publish request open for 30+ seconds. If the
+          // executor throws, the bounty is left in `in_progress` (its last
+          // consistent state) and the caller sees the error.
+          if (ctx.llm) {
+            await executeBountyWithAgent(input.id, ctx.llm);
+            const finalState = await ctx.prisma.bounty.findUnique({
+              where: { id: input.id },
+            });
+            return finalState ?? assigned;
+          }
+
+          return assigned;
         }
       }
 

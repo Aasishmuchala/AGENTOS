@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterAll } from "vitest";
+import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
 import { createTestCaller, createTestUser, createBountyAtStatus, seedAgents, cleanDatabase } from "../helpers";
 import { prisma } from "@/lib/prisma";
 
@@ -508,6 +508,140 @@ describe("bounty", () => {
 
       expect(published.status).toBe("published");
       expect(published.assignedTo).toBeNull();
+    });
+  });
+
+  describe("publish (auto-execute)", () => {
+    /**
+     * Publish is the trigger for the agent deployment workflow: it auto-assigns
+     * a matching agent AND, when an LLM is present on the Context, kicks off
+     * `executeBountyWithAgent` synchronously. LLM is injected via the same DI
+     * pattern used by goal.decompose — keeping the real OpenAI/Anthropic SDK
+     * calls out of every unit test.
+     *
+     * MVP is synchronous; production will need a job queue so that a slow LLM
+     * doesn't hold the publish request open for 30+ seconds.
+     */
+    const fakeLLM = async ({ prompt }: { prompt: string; model: string }) =>
+      `LLM response for: ${prompt.split("\n")[0]}`;
+
+    it("AI bounty + matching deployed agent + LLM → runs executor and ends in submitted", async () => {
+      const caller = createTestCaller(userId, { llm: fakeLLM });
+      const agents = await seedAgents();
+      const contentWriter = agents.find((a) => a.name === "Content Writer")!;
+      await caller.agent.deploy({ workspaceId, agentId: contentWriter.id });
+
+      const bounty = await caller.bounty.create({
+        workspaceId,
+        title: "Write social posts",
+        description: "Create 5 social media posts.",
+        track: "ai",
+        category: "marketing",
+        deadline: new Date("2026-06-01").toISOString(),
+        successCriteria: ["5 posts"],
+      });
+
+      const published = await caller.bounty.publish({ id: bounty.id });
+
+      expect(published.status).toBe("submitted");
+      expect(published.assignedTo).toBe(contentWriter.id);
+
+      const deliverables = await prisma.deliverable.findMany({
+        where: { bountyId: bounty.id },
+      });
+      expect(deliverables).toHaveLength(1);
+      expect(deliverables[0].type).toBe("text");
+      expect(deliverables[0].content).toContain("LLM response for:");
+
+      const payments = await prisma.payment.findMany({
+        where: { bountyId: bounty.id, type: "ai_usage" },
+      });
+      expect(payments).toHaveLength(1);
+
+      const updatedAgent = await prisma.agent.findUnique({ where: { id: contentWriter.id } });
+      expect(updatedAgent?.totalTasks).toBe(1);
+    });
+
+    it("AI bounty + no matching agent + LLM → stays published, LLM not invoked", async () => {
+      const llm = vi.fn(fakeLLM);
+      const caller = createTestCaller(userId, { llm });
+
+      const agents = await seedAgents();
+      const codeAssistant = agents.find((a) => a.name === "Code Assistant")!;
+      await caller.agent.deploy({ workspaceId, agentId: codeAssistant.id });
+
+      // Marketing bounty, but only engineering agent is deployed
+      const bounty = await caller.bounty.create({
+        workspaceId,
+        title: "Write blog post",
+        description: "Blog about AI.",
+        track: "ai",
+        category: "marketing",
+        deadline: new Date("2026-06-01").toISOString(),
+        successCriteria: ["1000 words"],
+      });
+
+      const published = await caller.bounty.publish({ id: bounty.id });
+
+      expect(published.status).toBe("published");
+      expect(published.assignedTo).toBeNull();
+      expect(llm).not.toHaveBeenCalled();
+      expect(await prisma.deliverable.count({ where: { bountyId: bounty.id } })).toBe(0);
+    });
+
+    it("human-track bounty + LLM → LLM not invoked regardless of deployed agents", async () => {
+      const llm = vi.fn(fakeLLM);
+      const caller = createTestCaller(userId, { llm });
+
+      await seedAgents();
+      const agents = await caller.agent.list({});
+      await caller.agent.deploy({ workspaceId, agentId: agents[0].id });
+
+      const bounty = await caller.bounty.create({
+        workspaceId,
+        title: "Photograph product",
+        description: "Studio photography.",
+        track: "human",
+        category: "design",
+        budget: 500,
+        deadline: new Date("2026-06-01").toISOString(),
+        successCriteria: ["10 shots"],
+      });
+
+      const published = await caller.bounty.publish({ id: bounty.id });
+
+      expect(published.status).toBe("published");
+      expect(llm).not.toHaveBeenCalled();
+    });
+
+    it("LLM throws → publish throws, bounty stays in in_progress (no deliverable, no silent recovery)", async () => {
+      const llm = vi.fn(async () => {
+        throw new Error("LLM API unavailable");
+      });
+      const caller = createTestCaller(userId, { llm });
+      const agents = await seedAgents();
+      const contentWriter = agents.find((a) => a.name === "Content Writer")!;
+      await caller.agent.deploy({ workspaceId, agentId: contentWriter.id });
+
+      const bounty = await caller.bounty.create({
+        workspaceId,
+        title: "Write newsletter",
+        description: "Monthly newsletter.",
+        track: "ai",
+        category: "marketing",
+        deadline: new Date("2026-06-01").toISOString(),
+        successCriteria: ["500 words"],
+      });
+
+      await expect(caller.bounty.publish({ id: bounty.id })).rejects.toThrow();
+
+      // Bounty was auto-assigned to in_progress BEFORE executor ran — it
+      // stays stuck there. MVP leaves recovery to manual retry; the test
+      // pins this behavior so future changes are deliberate.
+      const stuck = await prisma.bounty.findUnique({ where: { id: bounty.id } });
+      expect(stuck?.status).toBe("in_progress");
+      expect(stuck?.assignedTo).toBe(contentWriter.id);
+      expect(await prisma.deliverable.count({ where: { bountyId: bounty.id } })).toBe(0);
     });
   });
 });
