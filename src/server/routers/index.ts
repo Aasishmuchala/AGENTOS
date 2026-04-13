@@ -3,12 +3,14 @@ import { workspaceRouter } from "./workspace";
 import { bountyRouter } from "./bounty";
 import { agentRouter } from "./agent";
 import { paymentRouter } from "./payment";
+import { knowledgeRouter } from "./knowledge";
 
 export const appRouter = router({
   workspace: workspaceRouter,
   bounty: bountyRouter,
   agent: agentRouter,
   payment: paymentRouter,
+  knowledge: knowledgeRouter,
 });
 
 export type AppRouter = typeof appRouter;

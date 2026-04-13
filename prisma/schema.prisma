@@ -63,8 +63,36 @@ model Workspace {
   owner              User      @relation(fields: [ownerId], references: [id])
   bounties           Bounty[]
   agentInstances     AgentInstance[]
+  knowledgeItems     KnowledgeItem[]
 
   @@map("workspaces")
+}
+
+enum KnowledgeItemType {
+  file
+  text
+  link
+  code
+}
+
+model KnowledgeItem {
+  id             String            @id @default(uuid())
+  workspaceId    String
+  title          String
+  content        String
+  type           KnowledgeItemType
+  tags           String[]          @default([])
+  sourceBountyId String?
+  fileUrl        String?
+  isPinned       Boolean           @default(false)
+  createdAt      DateTime          @default(now())
+
+  workspace      Workspace         @relation(fields: [workspaceId], references: [id])
+  sourceBounty   Bounty?           @relation(fields: [sourceBountyId], references: [id])
+
+  @@index([workspaceId, isPinned])
+  @@index([workspaceId, createdAt])
+  @@map("knowledge_items")
 }
 
 enum AgentCategory {
@@ -171,6 +199,7 @@ model Bounty {
   deliverables    Deliverable[]
   reviews         Review[]
   claims          Claim[]
+  knowledgeItems  KnowledgeItem[]
 
   @@index([workspaceId, status])
   @@index([track, category, status])

@@ -20,6 +20,7 @@ export async function cleanDatabase() {
     prisma.payment.deleteMany(),
     prisma.review.deleteMany(),
     prisma.claim.deleteMany(),
+    prisma.knowledgeItem.deleteMany(),
     prisma.deliverable.deleteMany(),
     prisma.bounty.deleteMany(),
     prisma.agentInstance.deleteMany(),

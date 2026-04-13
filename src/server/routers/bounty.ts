@@ -244,6 +244,24 @@ export const bountyRouter = router({
       });
 
       if (input.decision === "approved") {
+        // Auto-index deliverables to the workspace knowledge base
+        const deliverables = await ctx.prisma.deliverable.findMany({
+          where: { bountyId: input.bountyId },
+        });
+
+        if (deliverables.length > 0) {
+          await ctx.prisma.knowledgeItem.createMany({
+            data: deliverables.map((d) => ({
+              workspaceId: bounty.workspaceId,
+              title: bounty.title,
+              content: d.content,
+              type: d.type as "file" | "text" | "link" | "code",
+              fileUrl: d.fileUrl,
+              sourceBountyId: input.bountyId,
+            })),
+          });
+        }
+
         return ctx.prisma.bounty.update({
           where: { id: input.bountyId },
           data: {
