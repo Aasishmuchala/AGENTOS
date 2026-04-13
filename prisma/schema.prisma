@@ -230,6 +230,16 @@ model Bounty {
   @@map("bounties")
 }
 
+model StripeEvent {
+  id          String   @id   // The Stripe event.id — guarantees idempotency
+  type        String
+  payload     Json
+  processedAt DateTime @default(now())
+
+  @@index([type])
+  @@map("stripe_events")
+}
+
 enum ClaimStatus {
   pending
   accepted
